@@ -1,0 +1,115 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: countdown-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONFORANDROID_PREREQUISITES_INSTALL_INTERACTIVE: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Install Android build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake autopoint gettext \
+            libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev libtinfo6 \
+            cmake libffi-dev libssl-dev
+          rustc --version
+          python -m pip install 'git+https://github.com/kivy/buildozer.git@76bac28545c66bbcc671d49aca553a747d69608e' \
+            legacy-cgi setuptools 'cython==0.29.34'
+
+      - name: Cache Android SDK and NDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer/android/platform/android-sdk
+            ~/.buildozer/android/platform/android-ndk-*
+          key: android-sdk-ubuntu24-api36-ndk28c-v3-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            android-sdk-ubuntu24-api36-ndk28c-v3-
+
+      - name: Install stable Android SDK packages
+        run: |
+          sdk="$HOME/.buildozer/android/platform/android-sdk"
+          # Buildozer expects the command-line tools at tools/bin/sdkmanager.
+          # Reuse the runner's installed toolchain, but keep the SDK packages
+          # separate so prerelease build-tools cannot be selected.
+          manager="$(command -v sdkmanager || true)"
+          manager="${manager:-$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager}"
+          manager="$(readlink -f "$manager")"
+          test -x "$manager"
+          mkdir -p "$sdk/tools"
+          cp -a "$(dirname "$manager")/../." "$sdk/tools/"
+          manager="$sdk/tools/bin/sdkmanager"
+
+          # Avoid SIGPIPE from yes when sdkmanager finishes accepting licenses.
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses > /dev/null
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" --channel=0 \
+            "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          test -x "$sdk/build-tools/36.0.0/aidl"
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/platform-tools/adb"
+
+      - name: Build debug APK
+        env:
+          PIP_CONSTRAINT: ${{ runner.temp }}/android-pip-constraints.txt
+        run: |
+          echo 'charset-normalizer==2.1.1' > "$PIP_CONSTRAINT"
+          log="$RUNNER_TEMP/buildozer.log"
+          if buildozer -v android debug > "$log" 2>&1; then
+            tail -n 35 "$log"
+          else
+            tail -n 100 "$log"
+            exit 1
+          fi
+
+      - name: Verify APK signature
+        run: |
+          shopt -s nullglob
+          apks=(bin/*.apk)
+          test "${#apks[@]}" -eq 1
+          "$HOME/.buildozer/android/platform/android-sdk/build-tools/36.0.0/apksigner" verify --verbose "${apks[0]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: countdown-may2027-debug-${{ github.run_number }}
+          path: bin/*.apk
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: countdown-build-log-${{ github.run_number }}
+          path: ${{ runner.temp }}/buildozer.log
+          if-no-files-found: ignore
+
