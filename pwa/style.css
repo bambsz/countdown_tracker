@@ -1,0 +1,38 @@
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0e131f;
+  color: #ebf2fc;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; justify-content: center; }
+main {
+  width: min(100%, 480px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  gap: 14px;
+}
+h1 { margin: 8px 0 6px; font-size: clamp(1.5rem, 5vw, 1.8rem); line-height: 1.4; font-weight: 720; text-align:center; }
+.tiles { flex: 1; display: grid; grid-template-rows: repeat(3, minmax(115px, 1fr)); gap: 14px; }
+.tile {
+  background: #192436;
+  border-radius: 20px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 12px;
+}
+h2 { color: #adbbd2; font-size: 1rem; line-height: 1.35; margin: 0; font-weight: 540; text-align:center; }
+output { font-size: clamp(3rem, 16vw, 5.2rem); line-height: 1.05; font-weight: 740; letter-spacing: -0.035em; }
+.days output { color: #70ebd4; }
+.weeks output { color: #99bfff; }
+.workdays output { color: #fac770; }
+@media (min-height: 920px) and (min-width: 500px) { main { min-height: 760px; max-height: 900px; align-self: center; } }
